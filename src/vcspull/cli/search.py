@@ -31,7 +31,17 @@ DEFAULT_FIELDS = ("name", "path", "url", "workspace")
 
 
 class SearchToken(t.NamedTuple):
-    """Parsed query token with optional field restrictions."""
+    """Parsed query token with optional field restrictions.
+
+    Attributes
+    ----------
+    fields : tuple[str, ...]
+        Canonical field names this token is matched against: a single field
+        when the term carried a ``field:`` prefix, otherwise the caller's
+        default fields.
+    pattern : str
+        Search text with any recognised ``field:`` prefix stripped.
+    """
 
     fields: tuple[str, ...]
     pattern: str
@@ -39,7 +49,20 @@ class SearchToken(t.NamedTuple):
 
 @dataclass(frozen=True)
 class SearchPattern:
-    """Compiled search pattern tied to repository fields."""
+    """Compiled search pattern tied to repository fields.
+
+    Attributes
+    ----------
+    fields : tuple[str, ...]
+        Canonical field names the regex is applied to, carried over from the
+        token it was compiled from.
+    raw : str
+        Pattern text as typed, before ``--fixed-strings`` escaping or
+        ``--word-regexp`` boundary wrapping.
+    regex : re.Pattern[str]
+        Matcher compiled from ``raw``, case-insensitive when ``--ignore-case``
+        was given or smart-case resolved that way.
+    """
 
     fields: tuple[str, ...]
     raw: str
