@@ -160,6 +160,35 @@ def clamp(n: int, _min: int, _max: int) -> int:
     return max(_min, min(n, _max))
 
 
+#: ``scheme://`` (including pip-style ``git+https://``) or scp-style ``user@host:path``.
+_VCS_URL_RE = re.compile(
+    r"""
+    ^(?:
+        [A-Za-z][A-Za-z0-9+.\-]*://   # https://, ssh://, git+https://, svn+ssh://
+      | [^/\s@]+@[^/\s:]+:            # git@github.com:user/repo.git
+    )
+    """,
+    re.VERBOSE,
+)
+
+
+def _looks_like_vcs_url(pattern: str) -> bool:
+    """Return True if a ``sync`` positional pattern is a VCS URL, not a repo name.
+
+    Matched against a URL scheme rather than a bare prefix, so ordinary repository
+    names that merely begin with ``http``/``git``/``svn``/``hg`` -- ``httpx``,
+    ``gitui``, ``hg-git`` -- stay classified as names.
+
+    >>> _looks_like_vcs_url("git+https://github.com/vcs-python/vcspull.git")
+    True
+    >>> _looks_like_vcs_url("git@github.com:vcs-python/vcspull.git")
+    True
+    >>> _looks_like_vcs_url("httpx")
+    False
+    """
+    return bool(_VCS_URL_RE.match(pattern))
+
+
 EXIT_ON_ERROR_MSG = "Exiting via error (--exit-on-error passed)"
 NO_REPOS_FOR_TERM_MSG = 'No repo found in config(s) for "{name}"'
 
@@ -1500,7 +1529,7 @@ def _sync_impl(
             path, vcs_url, name = None, None, None
             if any(repo_pattern.startswith(n) for n in ["./", "/", "~", "$HOME"]):
                 path = repo_pattern
-            elif any(repo_pattern.startswith(n) for n in ["http", "git", "svn", "hg"]):
+            elif _looks_like_vcs_url(repo_pattern):
                 vcs_url = repo_pattern
             else:
                 name = repo_pattern
