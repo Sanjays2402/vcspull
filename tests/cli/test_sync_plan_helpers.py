@@ -364,3 +364,62 @@ def test_sync_sets_git_terminal_prompt(
     )
 
     assert os.environ.get("GIT_TERMINAL_PROMPT") == "0"
+
+
+class NamePatternFixture(t.NamedTuple):
+    """Fixture for sync() positional pattern classification."""
+
+    test_id: str
+    repo_name: str
+
+
+NAME_PATTERN_FIXTURES: list[NamePatternFixture] = [
+    NamePatternFixture("http_prefix", "httpx"),
+    NamePatternFixture("git_prefix", "gitui"),
+    NamePatternFixture("svn_prefix", "svnkit"),
+    NamePatternFixture("hg_prefix", "hg-git"),
+    NamePatternFixture("plain_name", "flask"),
+]
+
+
+@pytest.mark.parametrize(
+    list(NamePatternFixture._fields),
+    NAME_PATTERN_FIXTURES,
+    ids=[f.test_id for f in NAME_PATTERN_FIXTURES],
+)
+def test_sync_matches_names_with_url_like_prefixes(
+    test_id: str,
+    repo_name: str,
+    tmp_path: pathlib.Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Repo names starting with http/git/svn/hg are matched by name, not URL."""
+    config_file = tmp_path / "vcspull.yaml"
+    config_file.write_text(
+        f"{tmp_path / 'code'}/:\n"
+        f"  {repo_name}: git+https://github.com/example/{repo_name}.git\n",
+        encoding="utf-8",
+    )
+
+    sync(
+        repo_patterns=[repo_name],
+        config=config_file,
+        workspace_root=None,
+        dry_run=True,
+        output_json=False,
+        output_ndjson=False,
+        color="never",
+        exit_on_error=False,
+        show_unchanged=False,
+        summary_only=False,
+        long_view=False,
+        relative_paths=False,
+        fetch=False,
+        offline=True,
+        verbosity=0,
+        sync_all=False,
+    )
+
+    out = capsys.readouterr().out
+    assert "1 to clone" in out
+    assert f'No repo found in config(s) for "{repo_name}"' not in out
