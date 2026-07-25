@@ -9,7 +9,14 @@ import typing as t
 import pytest
 
 from vcspull.cli._output import PlanAction
-from vcspull.cli.sync import SyncPlanConfig, _determine_plan_action, _maybe_fetch, sync
+from vcspull.cli.sync import (
+    NO_REPOS_FOR_TERM_MSG,
+    SyncPlanConfig,
+    _determine_plan_action,
+    _maybe_fetch,
+    is_vcs_url,
+    sync,
+)
 
 if t.TYPE_CHECKING:
     import pathlib
@@ -364,3 +371,73 @@ def test_sync_sets_git_terminal_prompt(
     )
 
     assert os.environ.get("GIT_TERMINAL_PROMPT") == "0"
+
+
+class VCSUrlDetectionFixture(t.NamedTuple):
+    """Fixture for is_vcs_url pattern classification."""
+
+    test_id: str
+    pattern: str
+    expected: bool
+
+
+VCS_URL_DETECTION_FIXTURES: list[VCSUrlDetectionFixture] = [
+    VCSUrlDetectionFixture("https-url", "https://github.com/encode/httpx.git", True),
+    VCSUrlDetectionFixture("git-plus-url", "git+https://github.com/e/httpx.git", True),
+    VCSUrlDetectionFixture("svn-url", "svn+https://example.com/repo", True),
+    VCSUrlDetectionFixture("hg-url", "hg+https://example.com/repo", True),
+    VCSUrlDetectionFixture("scp-style", "git@github.com:encode/httpx.git", True),
+    VCSUrlDetectionFixture("name-http-prefix", "httpx", False),
+    VCSUrlDetectionFixture("name-git-prefix", "gitui", False),
+    VCSUrlDetectionFixture("name-svn-prefix", "svnkit", False),
+    VCSUrlDetectionFixture("name-hg-prefix", "hg-git", False),
+    VCSUrlDetectionFixture("plain-name", "flask", False),
+]
+
+
+@pytest.mark.parametrize(
+    list(VCSUrlDetectionFixture._fields),
+    VCS_URL_DETECTION_FIXTURES,
+    ids=[f.test_id for f in VCS_URL_DETECTION_FIXTURES],
+)
+def test_is_vcs_url(test_id: str, pattern: str, expected: bool) -> None:
+    """Repo names beginning with http/git/svn/hg are not VCS URLs."""
+    assert is_vcs_url(pattern) is expected
+
+
+def test_sync_matches_name_starting_with_url_prefix(
+    tmp_path: pathlib.Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """`vcspull sync httpx` must match the repo named ``httpx``.
+
+    Regression test: names beginning with http/git/svn/hg were classified as
+    VCS URLs and compared against the config's URL, so they never matched.
+    """
+    config = tmp_path / "vcspull.yaml"
+    config.write_text(
+        f"{tmp_path}/code/:\n  httpx: git+https://github.com/encode/httpx.git\n",
+        encoding="utf-8",
+    )
+
+    sync(
+        repo_patterns=["httpx"],
+        config=config,
+        workspace_root=None,
+        dry_run=True,
+        output_json=False,
+        output_ndjson=False,
+        color="never",
+        exit_on_error=False,
+        show_unchanged=True,
+        summary_only=False,
+        long_view=False,
+        relative_paths=False,
+        fetch=False,
+        offline=True,
+        verbosity=0,
+    )
+
+    out = capsys.readouterr().out
+    assert NO_REPOS_FOR_TERM_MSG.format(name="httpx") not in out
+    assert "httpx" in out
