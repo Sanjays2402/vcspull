@@ -724,3 +724,50 @@ def test_looks_like_branch_error(
 ) -> None:
     """Test _looks_like_branch_error classifies sync failures correctly."""
     assert _looks_like_branch_error(err_msg, has_rev=has_rev) is expected
+
+
+def test_sync_matches_repo_name_starting_with_vcs_scheme_prefix(
+    tmp_path: pathlib.Path,
+    capsys: pytest.CaptureFixture[str],
+    create_git_remote_repo: CreateRepoFn,
+) -> None:
+    """A repo name beginning with a VCS scheme prefix should still match by name."""
+    dummy_repo = create_git_remote_repo(
+        remote_repo_post_init=git_remote_repo_single_commit_post_init,
+    )
+
+    config_file = write_config(
+        config_path=tmp_path / "myrepos.yaml",
+        content=textwrap.dedent(
+            f"""\
+            {tmp_path}/code/:
+                httpx: git+file://{dummy_repo}
+            """,
+        ),
+    )
+
+    sync(
+        repo_patterns=["httpx"],
+        config=config_file,
+        workspace_root=None,
+        dry_run=False,
+        output_json=True,
+        output_ndjson=False,
+        color="never",
+        exit_on_error=False,
+        show_unchanged=False,
+        summary_only=False,
+        long_view=False,
+        relative_paths=False,
+        fetch=False,
+        offline=False,
+        verbosity=0,
+    )
+
+    captured = capsys.readouterr()
+    output_data = json.loads(captured.out)
+
+    sync_events = [item for item in output_data if item.get("reason") == "sync"]
+    assert len(sync_events) == 1, (
+        f"Expected exactly 1 sync event, got {len(sync_events)}"
+    )
