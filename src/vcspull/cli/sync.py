@@ -147,6 +147,18 @@ def _extract_repo_url(repo: ConfigDict) -> str | None:
     return None
 
 
+def _looks_like_vcs_url(pattern: str) -> bool:
+    """Return True if a sync pattern is a VCS URL rather than a repo name.
+
+    A bare prefix check is not enough: ordinary repository names such as
+    ``httpx`` or ``gitui`` begin with a VCS prefix without being URLs. Require
+    a scheme separator (``://``) or the scp-like ``git@host:path`` form.
+    """
+    if not any(pattern.startswith(n) for n in ("http", "git", "svn", "hg")):
+        return False
+    return "://" in pattern or bool(re.match(r"^git@[^:]+:", pattern))
+
+
 def _get_repo_path(repo: ConfigDict) -> pathlib.Path:
     """Return the resolved filesystem path for a repository entry."""
     raw_path = repo.get("path")
@@ -1500,7 +1512,7 @@ def _sync_impl(
             path, vcs_url, name = None, None, None
             if any(repo_pattern.startswith(n) for n in ["./", "/", "~", "$HOME"]):
                 path = repo_pattern
-            elif any(repo_pattern.startswith(n) for n in ["http", "git", "svn", "hg"]):
+            elif _looks_like_vcs_url(repo_pattern):
                 vcs_url = repo_pattern
             else:
                 name = repo_pattern

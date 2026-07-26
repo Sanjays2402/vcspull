@@ -22,7 +22,12 @@ from libvcs.sync.hg import HgSync
 from libvcs.sync.svn import SvnSync
 
 from vcspull._internal.config_reader import ConfigReader
-from vcspull.cli.sync import _looks_like_branch_error, sync, update_repo
+from vcspull.cli.sync import (
+    _looks_like_branch_error,
+    _looks_like_vcs_url,
+    sync,
+    update_repo,
+)
 from vcspull.config import (
     detect_git_depth,
     detect_git_shallow,
@@ -724,3 +729,118 @@ def test_looks_like_branch_error(
 ) -> None:
     """Test _looks_like_branch_error classifies sync failures correctly."""
     assert _looks_like_branch_error(err_msg, has_rev=has_rev) is expected
+
+
+class VcsUrlDetectionFixture(t.NamedTuple):
+    """pytest fixture for _looks_like_vcs_url classification."""
+
+    test_id: str
+    pattern: str
+    expected: bool
+
+
+VCS_URL_DETECTION_FIXTURES: list[VcsUrlDetectionFixture] = [
+    VcsUrlDetectionFixture(
+        test_id="https-url",
+        pattern="https://github.com/encode/httpx.git",
+        expected=True,
+    ),
+    VcsUrlDetectionFixture(
+        test_id="git-prefixed-url",
+        pattern="git+https://github.com/encode/httpx.git",
+        expected=True,
+    ),
+    VcsUrlDetectionFixture(
+        test_id="svn-url",
+        pattern="svn+ssh://example.com/repo",
+        expected=True,
+    ),
+    VcsUrlDetectionFixture(
+        test_id="hg-url",
+        pattern="hg+https://example.com/repo",
+        expected=True,
+    ),
+    VcsUrlDetectionFixture(
+        test_id="scp-like-url",
+        pattern="git@github.com:encode/httpx.git",
+        expected=True,
+    ),
+    VcsUrlDetectionFixture(
+        test_id="name-starting-with-http",
+        pattern="httpx",
+        expected=False,
+    ),
+    VcsUrlDetectionFixture(
+        test_id="name-starting-with-git",
+        pattern="gitui",
+        expected=False,
+    ),
+    VcsUrlDetectionFixture(
+        test_id="name-starting-with-hg",
+        pattern="hg-git",
+        expected=False,
+    ),
+    VcsUrlDetectionFixture(
+        test_id="ordinary-name",
+        pattern="flask",
+        expected=False,
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    list(VcsUrlDetectionFixture._fields),
+    VCS_URL_DETECTION_FIXTURES,
+    ids=[test.test_id for test in VCS_URL_DETECTION_FIXTURES],
+)
+def test_looks_like_vcs_url(
+    test_id: str,
+    pattern: str,
+    expected: bool,
+) -> None:
+    """Repo names sharing a VCS prefix are not mistaken for URLs."""
+    assert _looks_like_vcs_url(pattern) is expected
+
+
+def test_sync_matches_name_starting_with_vcs_prefix(
+    tmp_path: pathlib.Path,
+    capsys: pytest.CaptureFixture[str],
+    create_git_remote_repo: CreateRepoFn,
+) -> None:
+    """A repo named ``httpx`` is matched by name, not treated as a URL."""
+    dummy_repo = create_git_remote_repo(
+        remote_repo_post_init=git_remote_repo_single_commit_post_init,
+    )
+
+    config_file = write_config(
+        config_path=tmp_path / "myrepos.yaml",
+        content=textwrap.dedent(
+            f"""\
+            {tmp_path}/code/:
+                httpx: git+file://{dummy_repo}
+            """,
+        ),
+    )
+
+    sync(
+        repo_patterns=["httpx"],
+        config=config_file,
+        workspace_root=None,
+        dry_run=True,
+        output_json=True,
+        output_ndjson=False,
+        color="never",
+        exit_on_error=False,
+        show_unchanged=False,
+        summary_only=False,
+        long_view=False,
+        relative_paths=False,
+        fetch=False,
+        offline=True,
+        verbosity=0,
+    )
+
+    captured = capsys.readouterr()
+    output_data = json.loads(captured.out)
+
+    assert [item.get("name") for item in output_data if item.get("name")] == ["httpx"]
