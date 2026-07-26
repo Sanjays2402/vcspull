@@ -159,6 +159,20 @@ def test_extract_repos_injects_workspace_root(
         assert repo["path"] == expected_path
 
 
+def test_expand_dir_relative_root_under_symlinked_cwd(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Relative workspace roots expand under a symlinked cwd without raising."""
+    import pathlib as pl
+
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(real)
+
+    assert config.expand_dir(pl.Path("vendor"), cwd=link) == link / "vendor"
+
+
 def _write_duplicate_config(tmp_path: pathlib.Path) -> pathlib.Path:
     config_path = tmp_path / "config.yaml"
     config_path.write_text(

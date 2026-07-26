@@ -54,8 +54,11 @@ def expand_dir(
         cwd = cwd()
 
     if not dir_.is_absolute():
+        # Normalize lexically, matching :func:`expand_path`. Symlinks are
+        # deliberately left unresolved so the returned path keeps the identity
+        # the user wrote; a previous assertion compared this against
+        # ``resolve()`` and fired whenever ``cwd`` was reached via a symlink.
         dir_ = pathlib.Path(os.path.normpath(cwd / dir_))
-        assert dir_ == pathlib.Path(cwd, dir_).resolve(strict=False)
     return dir_
 
 
