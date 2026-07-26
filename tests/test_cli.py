@@ -183,6 +183,49 @@ def test_sync_none_message_for_path_pattern(
     assert '"None"' not in output
 
 
+@pytest.mark.parametrize(
+    "repo_name",
+    ["httpx", "gitui", "svnkit", "hgview"],
+)
+def test_sync_matches_names_with_url_scheme_prefix(
+    tmp_path: pathlib.Path,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    user_path: pathlib.Path,
+    config_path: pathlib.Path,
+    git_repo: GitSync,
+    repo_name: str,
+) -> None:
+    """Repo names beginning with ``http``/``git``/``svn``/``hg`` are matchable.
+
+    ``sync`` classifies each positional pattern as a path, a VCS URL or a name.
+    The URL branch tested a bare prefix, so an ordinary *name* such as ``httpx``
+    or ``gitui`` was routed to the ``vcs_url`` filter and compared against
+    ``git+file://…``, which never matches.
+    """
+    config = {
+        "~/github_projects/": {
+            repo_name: {
+                "url": f"git+file://{git_repo.path}",
+            },
+        },
+    }
+    yaml_config = config_path / ".vcspull.yaml"
+    write_config(yaml_config, yaml.dump(config, default_flow_style=False))
+
+    monkeypatch.chdir(tmp_path)
+    caplog.set_level(logging.INFO)
+
+    with contextlib.suppress(SystemExit):
+        cli(["sync", "--dry-run", repo_name])
+
+    captured = capsys.readouterr()
+    output = "".join([*caplog.messages, captured.out, captured.err])
+
+    assert NO_REPOS_FOR_TERM_MSG.format(name=repo_name) not in output
+
+
 class CLIFixture(t.NamedTuple):
     """Pytest fixture for vcspull CLI subcommands."""
 

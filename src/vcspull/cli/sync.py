@@ -1500,7 +1500,10 @@ def _sync_impl(
             path, vcs_url, name = None, None, None
             if any(repo_pattern.startswith(n) for n in ["./", "/", "~", "$HOME"]):
                 path = repo_pattern
-            elif any(repo_pattern.startswith(n) for n in ["http", "git", "svn", "hg"]):
+            elif any(
+                repo_pattern.startswith((f"{n}://", f"{n}+"))
+                for n in ["http", "https", "git", "svn", "hg"]
+            ):
                 vcs_url = repo_pattern
             else:
                 name = repo_pattern
