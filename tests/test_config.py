@@ -695,3 +695,15 @@ def test_detect_legacy_repo_options(
 ) -> None:
     """detect_legacy_repo_options reports only entries with top-level keys."""
     assert detect_legacy_repo_options(raw_config) == expected
+
+
+def test_expand_dir_relative_under_symlinked_cwd(tmp_path: pathlib.Path) -> None:
+    """expand_dir normalizes lexically and does not resolve symlinked cwds."""
+    import pathlib as pl
+
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(real)
+
+    assert config.expand_dir(pl.Path("vendor"), cwd=link) == link / "vendor"
